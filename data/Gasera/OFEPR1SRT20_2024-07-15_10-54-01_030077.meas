@@ -1,0 +1,12 @@
+Measurement parameters:
+TargetPressure	850	mbar
+FlushTimeBypass	4	sec
+FlushTimeCell	1	sec
+NFlushCell	3	
+GasInput	1	
+SamplingMode	0	
+InternalTimeout	0	
+BGCompensationInterval	0	
+IntervalEnabled	0	
+Timestamp	CH4 (ppm) 	CO2 (ppm) 	H2O (ppm) 	N2O (ppm) 	NH3 (ppm) 	inlet	
+2024-07-15 10:54:01	9.90533	112.37100	43989.20000	0.40920	0.33713	1
