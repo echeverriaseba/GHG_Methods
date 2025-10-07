@@ -12,6 +12,9 @@ library(ggrepel)
 library(ggpmisc)
 library(gridExtra)
 library(grid)
+library(writexl)
+library(tidyr)
+library(rlang)
 
 # 1. Photoacoustic ppm dataframe ####
 
@@ -82,7 +85,7 @@ Gasera_ppm$Time_mins <- ifelse(
 )
 
 # Labeling Gasera measurements:
-Gasera_ppm$Method <- "Gasera"
+Gasera_ppm$Method <- "Photoacoustic"
 
 write_xlsx(Gasera_ppm, "outputs/Gasera_ppm.csv") # Excel file with emission rates.
 
@@ -146,12 +149,12 @@ ppm_plot <- ggplot(ID_df, aes(x = Time_mins, y = CH4_ppm, colour = Method)) +
 
   # 1.3 Gasera excluding 12, 20, 30
   geom_smooth(
-    data = subset(ID_df, Method == "Gasera" & !Time_mins %in% c(12, 20, 30)),
+    data = subset(ID_df, Method == "Photoacoustic" & !Time_mins %in% c(12, 20, 30)),
     method = "lm", se = FALSE, linetype = "dashed"
   ) +
     
   stat_regline_equation(
-    data = subset(ID_df, Method == "Gasera" & !Time_mins %in% c(12, 20, 30)),
+    data = subset(ID_df, Method == "Photoacoustic" & !Time_mins %in% c(12, 20, 30)),
     aes(colour = Method, label = paste('"(dashed) "', "~~", ..eq.label.., "~~','~~", ..rr.label..)),
     label.x.npc = 0.48,
     label.y.npc = 0.14,
@@ -160,12 +163,12 @@ ppm_plot <- ggplot(ID_df, aes(x = Time_mins, y = CH4_ppm, colour = Method)) +
   
   # 1.4 Gasera only at 0, 12, 20, 30
   geom_smooth(
-    data = subset(ID_df, Method == "Gasera" & Time_mins %in% c(0, 12, 20, 30)),
+    data = subset(ID_df, Method == "Photoacoustic" & Time_mins %in% c(0, 12, 20, 30)),
     method = "lm", se = FALSE, linetype = "solid"
   ) +
   
   stat_regline_equation(
-    data = subset(ID_df, Method == "Gasera" & Time_mins %in% c(0, 12, 20, 30)),
+    data = subset(ID_df, Method == "Photoacoustic" & Time_mins %in% c(0, 12, 20, 30)),
     aes(colour = Method, label = paste('"(solid) "', "~~", ..eq.label.., "~~','~~", ..rr.label..)),
     label.x.npc = 0.48,
     label.y.npc = 0.06,
@@ -246,7 +249,7 @@ Methods_ppm$Sample_time_min <- Methods_ppm$time_diff/60
 # Case 1: Plastic + Gasera - The method returns CH4, N2O and CO2 concentrations in ppm with 16, 44, 44 as molecular weights, respectively.
 
 plastic_gasera <- Methods_ppm %>%
-  filter(Chamber_type == "P", Method == "Gasera") %>%
+  filter(Chamber_type == "P", Method == "Photoacoustic") %>%
   mutate(
     Chamber_temp_k = Temp_chamber + 273,
     Surface_Area   = 0.129, # Plastic chambers had squared bases of 36 cm per side
@@ -285,7 +288,7 @@ plastic_chrom <- Methods_ppm %>%
 # Case 3: Methacrylate + Gasera - The method returns CH4, N2O and CO2 concentrations in ppm with 16, 44, 44 as molecular weights, respectively.
 
 methacrylate_gasera <- Methods_ppm %>%
-  filter(Chamber_type == "M", Method == "Gasera") %>%
+  filter(Chamber_type == "M", Method == "Photoacoustic") %>%
   mutate(
     Chamber_temp_k    = Temp_chamber + 273, 
     Surface_Area    = pi * (10/100)^2, # Methacrylate chambers had a base diameter = 20 cm
@@ -332,47 +335,351 @@ Methods_flux <- Methods_ppm %>% # data frame for flux calculation
   slice(rep(1:n(), each = 2)) %>%
   mutate(Sampling = rep(c("Short", "Long"), times = nrow(Methods_flux)/2)) 
 
-for (i in unique(Methods_flux$ID3)) {
+
+Methods_flux <- cbind(empty_column1=NA, Methods_flux,empty_column2=NA, empty_column3=NA, empty_column4=NA, empty_column5=NA, empty_column6=NA, empty_column7=NA, empty_column8=NA,
+                      empty_column9=NA, empty_column10=NA, empty_column11=NA, empty_column12=NA, empty_column13=NA, empty_column14=NA, empty_column15=NA, empty_column16=NA, empty_column17=NA,
+                      empty_column18=NA, empty_column19=NA, empty_column20=NA, empty_column21=NA, empty_column22=NA, empty_column23=NA, empty_column24=NA, empty_column25=NA, empty_column26=NA, 
+                      empty_column27=NA, empty_column28=NA, empty_column29=NA, empty_column30=NA, empty_column31=NA, empty_column32=NA, empty_column33=NA, empty_column34=NA, empty_column35=NA, 
+                      empty_column24=NA, empty_column25=NA, empty_column26=NA, empty_column15=NA, empty_column16=NA, empty_column17=NA, empty_column18=NA, empty_column19=NA, empty_column20=NA,
+                      empty_column36=NA, empty_column37=NA, empty_column38=NA, empty_column39=NA, empty_column40=NA, empty_column41=NA, empty_column42=NA, empty_column43=NA,
+                      empty_column44=NA, empty_column45=NA, empty_column46=NA, empty_column47=NA, empty_column48=NA, empty_column49=NA)  
+
+colnames(Methods_flux) = c("Code_Nr", "ID3", "Chamber_type", "Return", "Rep", "Method", "Sampling", "CH4_flux_mgm2h", "R2_CH4", "p_CH4", "N2O_flux_mgm2h", "R2_N2O", "p_N2O",
+                           "CO2_flux_mgm2h", "R2_CO2", "p_CO2", "CH4_flux_Alt1", "R2_CH4_Alt1", "p_CH4_Alt1", "CH4_flux_Alt2", "R2_CH4_Alt2", "p_CH4_Alt2", "CH4_flux_Alt3",
+                           "R2_CH4_Alt3", "p_CH4_Alt3", "CH4_flux_Alt4", "R2_CH4_Alt4", "p_CH4_Alt4", "CH4_model", "CH4_flux_corrected", "R2_CH4_corrected", "Logic_CH4",
+                           "N2O_flux_Alt1", "R2_N2O_Alt1", "p_N2O_Alt1", "N2O_flux_Alt2", "R2_N2O_Alt2", "p_N2O_Alt2", "N2O_flux_Alt3", "R2_N2O_Alt3", "p_N2O_Alt3",
+                           "N2O_flux_Alt4", "R2_N2O_Alt4", "p_N2O_Alt4", "N2O_model", "N2O_flux_corrected", "R2_N2O_corrected", "Logic_N2O", "CO2_flux_Alt1", "R2_CO2_Alt1",
+                           "p_CO2_Alt1", "CO2_flux_Alt2", "R2_CO2_Alt2", "p_CO2_Alt2", "CO2_flux_Alt3", "R2_CO2_Alt3", "p_CO2_Alt3", "CO2_flux_Alt4", "R2_CO2_Alt4", "p_CO2_Alt4",
+                           "CO2_model", "CO2_flux_corrected", "R2_CO2_corrected", "Logic_CO2")
+
+Methods_flux$Code_Nr <- 1:nrow(Methods_flux)
+
+# Loops to fill up new "Methods_flux" data frame 
+
+Gases <- c("CH4", "N2O", "CO2")
+
+for (g in Gases) {
   
-  Methods_sub <- subset(Methods_ppm, ID3 == i) 
-
-    # 1.1 Excluding 12, 20, 30
-
-      if(Methods_flux$Sampling == "Short") {
-        
-      data_shortTime = subset(Methods_sub, !Time_mins %in% c(12, 20, 30)) # This flux is calculated from the short sampling time (< 10 mins), does not consider alternative models due to too many (>= 6) gas samples.
-      
-      Methods_flux <- cbind(empty_column1 = NA, Methods_flux)
-      new_columns <- paste0("col", 1:20) ## Adds empty columns
-      Methods_flux[new_columns] <- NA
-      
-      colnames(Methods_flux) = c("ID3", "Chamber_type", "Return", "Rep", "Method", "Sampling", 
-                                 "CH4_flux_mgm2h", "R2_CH4", "p_CH4", "N2O_flux_mgm2h", "R2_N2O", "p_N2O",
-                                 "CO2_flux_mgm2h", "R2_CO2", "p_CO2")
-      
-      
-      
-      }
-      
-      
-      
-      
-      
-      
-      Methods_flux <- cbind(empty_column1 = NA, Methods_flux)
-      new_columns <- paste0("col", 1:20) ## Adds empty columns
-      Methods_flux[new_columns] <- NA
-      
-      colnames(Methods_flux) = c("Code_Nr", "ID", "Date","Plot", "Treatment", "CH4_flux_mgm2h", "R2_CH4",
-                            "p_CH4", "N2O_flux_mgm2h", "R2_N2O", "p_N2O", "CO2_flux_mgm2h",
-                            "R2_CO2", "p_CO2", "Gas1_flux_mgm2h", "R2_Gas1", "p_Gas1",
-                            "Gas2_flux_mgm2h", "R2_Gas2", "p_Gas2", "Gas3_flux_mgm2h", "R2_Gas3",
-                            "p_Gas3")
-      
-    # 1.2 Only at 0, 12, 20, 30
-
-      data_longTime = subset(Methods_sub, Time_mins %in% c(0, 12, 20, 30))
-
+  flux_col   <- paste0(g, "_flux_mgm2h")
+  R2_col     <- paste0("R2_", g)
+  p_col      <- paste0("p_", g)
+  model_col  <- paste0(g, "_model")
+  flux_corr  <- paste0(g, "_flux_corrected")
+  R2_corr    <- paste0("R2_", g, "_corrected")
+  logic_col  <- paste0("Logic_", g)
+  mass_col   <- paste0(g, "_byMass_mgm2")
+  
+  flux_alt1   <- paste0(g, "_flux_Alt1")
+  R2_alt1     <- paste0("R2_", g, "_Alt1")
+  p_alt1      <- paste0("p_", g, "_Alt1")
+  
+  flux_alt2   <- paste0(g, "_flux_Alt2")
+  R2_alt2     <- paste0("R2_", g, "_Alt2")
+  p_alt2      <- paste0("p_", g, "_Alt2")
+  
+  flux_alt3   <- paste0(g, "_flux_Alt3")
+  R2_alt3     <- paste0("R2_", g, "_Alt3")
+  p_alt3      <- paste0("p_", g, "_Alt3")
+  
+  flux_alt4   <- paste0(g, "_flux_Alt4")
+  R2_alt4     <- paste0("R2_", g, "_Alt4")
+  p_alt4      <- paste0("p_", g, "_Alt4")
+  
+  for (i in 1:length(Methods_flux$ID3)) {
+    
+    Code_i <- Methods_flux$ID3[i]
+    Filt_i <- dplyr::filter(Methods_ppm, Methods_ppm$ID3 == Code_i) 
+    
+    # 1.1 Short samplings: Excluding 12, 20, 30
+    
+    data_shortTime = subset(Filt_i, !Time_mins %in% c(12, 20, 30)) # This flux is calculated from the short sampling time (< 10 mins), does not consider alternative models due to too many (>= 6) gas samples.
+    
+    ## Loop section 1: Flux calculation.
+    lm_i <- lm(data_shortTime[[mass_col]]~Time_mins, data=data_shortTime)
+    Methods_flux[[flux_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Short"] <- coef(lm_i)[2]*60 # Returns CH4_flux_mgm2h for each Code.
+    Methods_flux[[R2_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Short"] <- summary(lm_i)$r.squared # Returns R2_CH4 for each Code.
+    lmp_i <- function (modelobject) {  # Function created to call later the model's p-value
+      if (class(modelobject) != "lm") stop("Not an object of class 'lm' ")
+      f <- summary(modelobject)$fstatistic
+      p <- pf(f[1],f[2],f[3],lower.tail=F)
+      attributes(p) <- NULL
+      return(p)
+    }
+    
+    Methods_flux[[p_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Short"] <- lmp_i(lm_i) # Returns p-value for each Code.
+    
+    # Repeating calculated values in the "corrected columns, to have these and the ones from "Long" samplings in a same column.
+    Methods_flux[[flux_corr]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Short"] <- Methods_flux[[flux_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Short"]
+    Methods_flux[[R2_corr]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Short"] <- Methods_flux[[R2_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Short"] 
+    Methods_flux[[model_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Short"] <- "No corrections"
+    Methods_flux[[logic_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Short"] <- "Short samplings have too many timesteps to calculate alt. models"
+    
+    # 1.2 Long samplings: Only at 0, 12, 20, 30
+    
+    data_longTime = subset(Filt_i, Time_mins %in% c(0, 12, 20, 30)) # This flux is calculated from the long sampling time (0 - 30 mins), it considers alternative models as there are just 4 gas samples.
+    
+    ## Loop section 1: Flux calculation.
+    lm_j <- lm(data_longTime[[mass_col]]~Time_mins, data=data_longTime)
+    Methods_flux[[flux_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] <- coef(lm_j)[2]*60 # Returns CH4_flux_mgm2h for each Code.
+    Methods_flux[[R2_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] <- summary(lm_j)$r.squared # Returns R2_CH4 for each Code.
+    
+    Methods_flux[[p_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] <- lmp_i(lm_j) # Returns p-value for each Code.
+    
+    ## Loop section 2: Flux correction.
+    
+    ## Fitting 4 alternative "drop-one" models (each one removing one timestep):
+    
+    ## Alt_1: excluding concentration from time step 0 mins
+    Filt_Alt1i <- if(is.na(data_longTime[[mass_col]][1]) == TRUE) {data_longTime} else {data_longTime[-1,]} # Filters excluding one concentration. In case there are NA it doesn't exclude values.
+    lm_Alt1i <- lm(Filt_Alt1i[[mass_col]]~Time_mins, data=Filt_Alt1i) # Linear model of these 3 values
+    Methods_flux[[flux_alt1]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] <- coef(lm_Alt1i)[2]*60 # Returns CH4_flux_mgm2h for each Code.
+    Methods_flux[[R2_alt1]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] <- summary(lm_Alt1i)$r.squared # Returns R2_CH4 for each Code.
+    Methods_flux[[p_alt1]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] <- lmp_i(lm_Alt1i) # Returns p-value for each Code.
+    
+    #### Alt_2: excluding concentration from time step 10 mins
+    Filt_Alt2i <- if(is.na(data_longTime[[mass_col]][2]) == TRUE) {data_longTime} else {data_longTime[-2,]} # Filters excluding one concentration. In case the value to be excluded is NA it doesn't exclude values
+    lm_Alt2i <- lm(Filt_Alt2i[[mass_col]]~Time_mins, data=Filt_Alt2i) # Linear model of these 3 values
+    Methods_flux[[flux_alt2]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] <- coef(lm_Alt2i)[2]*60 # Returns CH4_flux_mgm2h for each Code.
+    Methods_flux[[R2_alt2]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] <- summary(lm_Alt2i)$r.squared # Returns R2_CH4 for each Code.
+    Methods_flux[[p_alt2]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] <- lmp_i(lm_Alt2i) # Returns p-value for each Code.
+    
+    #### Alt_3: excluding concentration from time step 20 mins
+    Filt_Alt3i <- if(is.na(data_longTime[[mass_col]][3]) == TRUE) {data_longTime} else {data_longTime[-3,]} # Filters excluding one concentration. In case the value to be excluded is NA it doesn't exclude values
+    lm_Alt3i <- lm(Filt_Alt3i[[mass_col]]~Time_mins, data=Filt_Alt3i) # Linear model of these 3 values
+    Methods_flux[[flux_alt3]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] <- coef(lm_Alt3i)[2]*60 # Returns CH4_flux_mgm2h for each Code.
+    Methods_flux[[R2_alt3]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] <- summary(lm_Alt3i)$r.squared # Returns R2_CH4 for each Code.
+    Methods_flux[[p_alt3]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] <- lmp_i(lm_Alt3i) # Returns p-value for each Code.
+    
+    #### Alt_4: excluding concentration from time step 30 mins
+    Filt_Alt4i <- if(is.na(data_longTime[[mass_col]][4]) == TRUE) {data_longTime} else {data_longTime[-4,]} # Filters excluding one concentration. In case the value to be excluded is NA it doesn't exclude values
+    lm_Alt4i <- lm(Filt_Alt4i[[mass_col]]~Time_mins, data=Filt_Alt4i) # Linear model of these 3 values
+    Methods_flux[[flux_alt4]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] <- coef(lm_Alt4i)[2]*60 # Returns CH4_flux_mgm2h for each Code.
+    Methods_flux[[R2_alt4]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] <- summary(lm_Alt4i)$r.squared # Returns R2_CH4 for each Code.
+    Methods_flux[[p_alt4]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] <- lmp_i(lm_Alt4i) # Returns p-value for each Code.
+    
+    ## Loop section 2.2: Including restrictions in the loop with nested if_else:
+    Methods_flux[[flux_corr]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] <- if((Methods_flux[[R2_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] < 0.7) & coef(lm_j)[2] < 0) {0} else 
+      if(Methods_flux[[R2_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > 0.7) {Methods_flux[[flux_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]} else
+        if((Methods_flux[[R2_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] < 0.7) & (Methods_flux[[R2_alt1]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] < 0.7) &
+           (Methods_flux[[R2_alt2]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] < 0.7) & (Methods_flux[[R2_alt3]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] < 0.7) &
+           (Methods_flux[[R2_alt4]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] < 0.7)) {0} else 
+             if((Methods_flux[[R2_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt1]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                (Methods_flux[[R2_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt2]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                (Methods_flux[[R2_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt3]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                (Methods_flux[[R2_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt4]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"])) 
+             {Methods_flux[[flux_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]} else
+               if ((Methods_flux[[R2_alt1]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt2]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                   (Methods_flux[[R2_alt1]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt3]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                   (Methods_flux[[R2_alt1]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt4]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                   (coef(lm_Alt1i)[2] > 0)) {Methods_flux[[flux_alt1]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]} else
+                     if ((Methods_flux[[R2_alt2]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt1]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                         (Methods_flux[[R2_alt2]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt3]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                         (Methods_flux[[R2_alt2]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt4]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                         (coef(lm_Alt2i)[2] > 0)) {Methods_flux[[flux_alt2]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]} else 
+                           if ((Methods_flux[[R2_alt3]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt1]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                               (Methods_flux[[R2_alt3]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt2]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                               (Methods_flux[[R2_alt3]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt4]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                               (coef(lm_Alt3i)[2] > 0)) {Methods_flux[[flux_alt3]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]} else 
+                                 if ((Methods_flux[[R2_alt4]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt1]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                                     (Methods_flux[[R2_alt4]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt2]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                                     (Methods_flux[[R2_alt4]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt3]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                                     (coef(lm_Alt4i)[2] > 0)) {Methods_flux[[flux_alt4]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]} else 
+                                     {0}
+    
+    ## Column with chosen model:
+    Methods_flux[[model_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] <- if((Methods_flux[[R2_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] < 0.7) & coef(lm_j)[2] < 0) {"No flux"} else
+      if(Methods_flux[[R2_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > 0.7) {"Original"} else
+        if((Methods_flux[[R2_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] < 0.7) & (Methods_flux[[R2_alt1]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] < 0.7) &
+           (Methods_flux[[R2_alt2]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] < 0.7) & (Methods_flux[[R2_alt3]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] < 0.7) &
+           (Methods_flux[[R2_alt4]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] < 0.7)) {"No flux"} else 
+             if((Methods_flux[[R2_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt1]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                (Methods_flux[[R2_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt2]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                (Methods_flux[[R2_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt3]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                (Methods_flux[[R2_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt4]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"])) {"Original"} else
+                  if ((Methods_flux[[R2_alt1]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt2]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                      (Methods_flux[[R2_alt1]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt3]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                      (Methods_flux[[R2_alt1]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt4]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                      (coef(lm_Alt1i)[2] > 0)) {"Alt. 1"} else
+                        if ((Methods_flux[[R2_alt2]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt1]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                            (Methods_flux[[R2_alt2]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt3]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                            (Methods_flux[[R2_alt2]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt4]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                            (coef(lm_Alt2i)[2] > 0)) {"Alt. 2"} else 
+                              if ((Methods_flux[[R2_alt3]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt1]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                                  (Methods_flux[[R2_alt3]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt2]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                                  (Methods_flux[[R2_alt3]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt4]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                                  (coef(lm_Alt3i)[2] > 0)) {"Alt. 3"} else
+                                    if ((Methods_flux[[R2_alt4]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt1]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                                        (Methods_flux[[R2_alt4]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt2]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                                        (Methods_flux[[R2_alt4]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt3]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                                        (coef(lm_Alt4i)[2] > 0)) {"Alt. 4"}  else
+                                        {"No flux"}
+    
+    ## Loop section 2.3: Calculating R2 according to the applied correction (if any):
+    Methods_flux[[R2_corr]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] <- if((Methods_flux[[R2_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] < 0.7) & coef(lm_j)[2] < 0) {0} else
+      if(Methods_flux[[R2_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > 0.7) {Methods_flux[[R2_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]} else
+        if((Methods_flux[[R2_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt1]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+           (Methods_flux[[R2_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt2]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+           (Methods_flux[[R2_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt3]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+           (Methods_flux[[R2_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt4]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]))
+        {Methods_flux[[R2_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]} else
+          if((Methods_flux[[R2_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] < 0.7) & (Methods_flux[[R2_alt1]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] < 0.7)
+             & (Methods_flux[[R2_alt2]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] < 0.7) & (Methods_flux[[R2_alt3]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] < 0.7) &
+             (Methods_flux[[R2_alt4]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] < 0.7)) 
+          {0} else
+            if ((Methods_flux[[R2_alt1]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt2]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                (Methods_flux[[R2_alt1]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt3]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                (Methods_flux[[R2_alt1]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt4]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                (coef(lm_Alt1i)[2] > 0)) {Methods_flux[[R2_alt1]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]} else
+                  if ((Methods_flux[[R2_alt2]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt1]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                      (Methods_flux[[R2_alt2]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt3]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) & 
+                      (Methods_flux[[R2_alt2]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt4]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                      (coef(lm_Alt2i)[2] > 0)) {Methods_flux[[R2_alt2]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]} else
+                        if ((Methods_flux[[R2_alt3]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt1]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                            (Methods_flux[[R2_alt3]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt2]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                            (Methods_flux[[R2_alt3]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt4]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                            (coef(lm_Alt3i)[2] > 0)) {Methods_flux[[R2_alt3]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]} else
+                              if ((Methods_flux[[R2_alt4]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt1]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                                  (Methods_flux[[R2_alt4]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt2]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                                  (Methods_flux[[R2_alt4]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt3]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                                  (coef(lm_Alt4i)[2] > 0)) {Methods_flux[[R2_alt4]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]} else 
+                                  {0}
+    
+    ## Add column with method and rate selection logic:
+    Methods_flux[[logic_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] <- if((Methods_flux[[R2_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] < 0.7) &
+      coef(lm_j)[2] < 0) {"Original model has negative rate and R2 < 0.7"} else
+        if (Methods_flux[[R2_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > 0.7) 
+        {"Original model has R2 > 0.7"} else 
+          if ((Methods_flux[[R2_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] < 0.7) & (Methods_flux[[R2_alt1]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] < 0.7) &
+              (Methods_flux[[R2_alt2]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] < 0.7) & (Methods_flux[[R2_alt3]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] < 0.7) &
+              (Methods_flux[[R2_alt4]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] < 0.7)) 
+          {"No model achieves  R2 > 0.7"} else
+            if ((Methods_flux[[R2_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt1]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                (Methods_flux[[R2_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt2]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                (Methods_flux[[R2_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt3]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                (Methods_flux[[R2_col]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt4]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"])) 
+            {"Original model achieves the highest R2"} else
+              if ((Methods_flux[[R2_alt1]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt2]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                  (Methods_flux[[R2_alt1]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt3]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                  (Methods_flux[[R2_alt1]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt4]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                  (coef(lm_Alt1i)[2] > 0)) 
+              {"Original model has R2 < 0.7 and Alt. 1 achieves the highest R2 (> 0.7) w/positive rate"} else
+                if ((Methods_flux[[R2_alt2]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt1]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                    (Methods_flux[[R2_alt2]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt3]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                    (Methods_flux[[R2_alt2]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt4]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) & 
+                    (coef(lm_Alt2i)[2] > 0)) 
+                {"Original model has R2 < 0.7 and Alt. 2 achieves the highest R2 (> 0.7) w/positive rate"} else 
+                  if ((Methods_flux[[R2_alt3]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt1]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                      (Methods_flux[[R2_alt3]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt2]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                      (Methods_flux[[R2_alt3]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt4]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                      (coef(lm_Alt3i)[2] > 0)) 
+                  {"Original model has R2 < 0.7 and Alt. 3 achieves the highest R2 (> 0.7) w/positive rate"} else 
+                    if ((Methods_flux[[R2_alt4]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt1]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                        (Methods_flux[[R2_alt4]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt2]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                        (Methods_flux[[R2_alt4]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"] > Methods_flux[[R2_alt3]][Methods_flux$ID3 == Code_i & Methods_flux$Sampling == "Long"]) &
+                        (coef(lm_Alt4i)[2] > 0)) 
+                    {"Original model has R2 < 0.7 and Alt. 4 achieves the highest R2 (> 0.7) w/positive rate"} else 
+                    {"Alternative achieves higher R2 but negative rate"}
+    
+  }
+  
 }
 
+write_xlsx(Methods_flux, "outputs/Methods_flux.xlsx")
 
+### 4.2.4. Plotting GHG flux #### 
+
+#  RAW REPS (each R1, R2, R3) 
+raw_flux <- Methods_flux %>%
+  select(Chamber_type, Return, Sampling, Rep, Method,
+         CH4_flux_corrected, N2O_flux_corrected, CO2_flux_corrected)
+
+# MEAN per combination 
+mean_flux <- raw_flux %>%
+  group_by(Chamber_type, Return, Sampling, Method) %>%
+  summarise(
+    CH4_flux_corrected = mean(CH4_flux_corrected, na.rm = TRUE),
+    N2O_flux_corrected = mean(N2O_flux_corrected, na.rm = TRUE),
+    CO2_flux_corrected = mean(CO2_flux_corrected, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+# Pivot both to wide format 
+raw_wide <- raw_flux %>%
+  pivot_wider(
+    names_from = Method,
+    values_from = c(CH4_flux_corrected, N2O_flux_corrected, CO2_flux_corrected)
+  )
+
+mean_wide <- mean_flux %>%
+  pivot_wider(
+    names_from = Method,
+    values_from = c(CH4_flux_corrected, N2O_flux_corrected, CO2_flux_corrected)
+  )
+
+plot_flux_comparison <- function(raw_df, mean_df, gas_label) {
+  gas_chrom <- sym(paste0(gas_label, "_Chromatography"))
+  gas_gasera <- sym(paste0(gas_label, "_Photoacoustic"))
+  
+  ggplot() +
+    
+    #  Repetition points (semi-transparent) 
+    geom_point(
+      data = raw_df,
+      aes(x = !!gas_chrom, y = !!gas_gasera, color = Sampling),
+      size = 2.5, alpha = 0.5
+    ) +
+    
+    #  Mean points (solid)
+    geom_point(
+      data = mean_df,
+      aes(x = !!gas_chrom, y = !!gas_gasera, color = Sampling),
+      size = 4, alpha = 1
+    ) +
+    
+    # 1:1 reference line
+    geom_abline(slope = 1, intercept = 0, linetype = "dashed", color = "grey40") +
+    
+    # --- Sampling-specific regression lines (based on RAW data) ---
+    geom_smooth(
+      data = raw_df,
+      aes(x = !!gas_chrom, y = !!gas_gasera, color = Sampling),
+      method = "lm", se = FALSE, linewidth = 1
+    ) +
+    
+    # Regression equations 
+    stat_poly_eq(
+      data = raw_df,
+      aes(
+        x = !!gas_chrom,
+        y = !!gas_gasera,
+        color = Sampling,
+        label = paste(..eq.label.., ..rr.label.., sep = "~~~")
+      ),
+      formula = y ~ x,
+      parse = TRUE,
+      label.x.npc = 0.05,
+      label.y.npc = c(0.95, 0.85), # slight vertical offset for Short vs Long
+      size = 4,
+      show.legend = FALSE
+    ) +
+    
+    # Facets and theme 
+    facet_grid(Return ~ Chamber_type) +
+    theme_bw(base_size = 14) +
+    labs(
+      x = paste(gas_label, "flux (Chromatography) [mg m⁻² h⁻¹]"),
+      y = paste(gas_label, "flux (Photoacoustic) [mg m⁻² h⁻¹]"),
+      title = paste("Photoacoustic vs Chromatography –", gas_label)
+    ) +
+    theme(panel.grid = element_blank())
+}
+
+p_ch4 <- plot_flux_comparison(raw_wide, mean_wide, "CH4_flux_corrected")
+p_n2o <- plot_flux_comparison(raw_wide, mean_wide, "N2O_flux_corrected")
+p_co2 <- plot_flux_comparison(raw_wide, mean_wide, "CO2_flux_corrected")
+
+pdf("outputs/Photoacoustic_vs_Chromatography_fluxes.pdf", width = 9, height = 7)
+print(p_ch4)
+print(p_n2o)
+print(p_co2)
+dev.off()
